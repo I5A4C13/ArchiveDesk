@@ -1,0 +1,11 @@
+*
+!/README.md
+!/requirements.txt
+!/Batch.bat
+!/Run.bat
+!/Organize.bat
+!/batch_core.py
+!/batch_gui.py
+!/extract_passwords.py
+!/organize_records.py
+!/.gitignore
