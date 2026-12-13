@@ -2,20 +2,10 @@
 
 A local Windows app for extracting password-protected archives with 7-Zip. Match passwords from PDF or text lists to four-digit archive IDs, preview the batch, and resume verified extractions.
 
-## Install
-Install Python 3.12 for Windows (including Tcl/Tk) and the full desktop edition of 7-Zip. If you use Windows Package Manager:
+## Quick start on Windows
+Download the repository ZIP, extract the entire folder to a writable location, and double-click **Batch.bat**. The first launch creates a local Python environment and installs PDF support. On Windows computers with WinGet, the launcher also requests missing Python 3.12 and 7-Zip installations. Allow any Windows installer prompts. Internet access is required for missing dependencies; later launches reuse the installed tools.
 
-```powershell
-winget install -e --id Python.Python.3.12
-winget install -e --id 7zip.7zip
-```
-
-Download the repository ZIP, extract it, and open PowerShell in the folder containing Batch.bat. Run:
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+If WinGet is unavailable, install the official Python 3.12 Windows installer (include the launcher and Tcl/Tk) and the full Windows version of 7-Zip, then reopen Batch.bat. macOS is currently unsupported.
 
 ## Extract a batch
 1. Open **Batch.bat** and select the password list folder and archive folder. Both are scanned recursively. Leave Output blank to extract beside each archive, or select a separate folder outside the archive tree.
@@ -34,3 +24,6 @@ ZIP, 7z and RAR are supported through your local 7-Zip installation, along with 
 - Reports contain archive names and outcomes. Completion records contain member names and hashes. Keep both with your local archive collection. A process inspector with sufficient access can see a password in a running 7-Zip command line.
 - **Organize.bat** moves older in-folder completion records to the shared .batch-unpack-records directory. Keep these records to resume later.
 - Keep private collections outside the source folder. The repository ignore file allows only the named distribution files by default.
+
+## License
+MIT. See LICENSE.

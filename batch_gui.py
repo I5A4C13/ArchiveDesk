@@ -31,7 +31,7 @@ class App:
         self.paths=[]
         for i,label in enumerate(("Password lists","Archive folder","Output (optional)","7-Zip executable")):
             ttk.Label(win,text=label).grid(row=i,column=0,sticky="w",padx=8)
-            var=tk.StringVar(value=str(Path(os.environ["ProgramFiles"])/"7-Zip"/"7z.exe") if i==3 else "")
+            var=tk.StringVar(value=os.environ.get("ARCHIVEDESK_7ZIP") or str(Path(os.environ["ProgramFiles"])/"7-Zip"/"7z.exe") if i==3 else "")
             self.paths.append(var)
             ttk.Entry(win,textvariable=var,width=60).grid(row=i,column=1,sticky="ew", padx=8, pady=4)
             ttk.Button(win,text="Browse",command=lambda n=i:self.select(n)).grid(row=i,column=2)
@@ -189,4 +189,5 @@ if __name__=="__main__":
     win=tk.Tk()
     App(win)
     win.mainloop()
+
 
