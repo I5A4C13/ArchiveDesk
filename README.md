@@ -1,4 +1,4 @@
-# ArchiveDesk
+# ArchiveDesk 1.1.0
 
 A local Windows app for extracting password-protected archives with 7-Zip. Match passwords from PDF or text lists to four-digit archive IDs, preview the batch, and resume verified extractions.
 
@@ -6,6 +6,12 @@ A local Windows app for extracting password-protected archives with 7-Zip. Match
 Download the repository ZIP, extract the entire folder to a writable location, and double-click **Batch.bat**. The first launch creates a local Python environment and installs PDF support. On Windows computers with WinGet, the launcher also requests missing Python 3.12 and 7-Zip installations. Allow any Windows installer prompts. Internet access is required for missing dependencies; later launches reuse the installed tools.
 
 If WinGet is unavailable, install the official Python 3.12 Windows installer (include the launcher and Tcl/Tk) and the full Windows version of 7-Zip, then reopen Batch.bat. macOS is currently unsupported.
+
+## ZIP checks and missing-file repair (1.1.0)
+
+Choose the source folder and optional password lists. Set Output to the original destination root or leave it blank for sibling folders. Click **Check ZIP** for a read-only comparison, then **Reports** for UTF-8 CSV summaries and per-file SHA-256 results. **Fill gaps** checks again, stages missing files on the destination disk and keeps conflicting files unchanged. No prior run or completion record is required. Use these controls for existing folders, even if another program extracted them. See 使用说明.txt for Chinese instructions.
+
+These two actions process ordinary ZIPs sequentially. They check stored files, ignore unrelated extras, and discover inner ZIPs, including newly restored ZIPs up to five levels deep. Split archives require the original extraction controls. Check the proposed paths before filling gaps if files have been renamed. Review conflicts and errors manually. Unavailable original ZIPs and empty folders cannot be reconstructed. Reports are saved beside the app in Reports. Additional documents no longer invalidate an existing completion record. Both extraction modes check available space before writing payloads.
 
 ## Extract a batch
 1. Open **Batch.bat** and select the password list folder and archive folder. Both are scanned recursively. Leave Output blank to extract beside each archive, or select a separate folder outside the archive tree.

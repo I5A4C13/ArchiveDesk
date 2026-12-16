@@ -12,6 +12,9 @@ from tkinter import filedialog, ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
 
 from batch_core import catalog, jobs, process, Problem
+from zip_audit import audit
+
+REPORTS = Path(__file__).resolve().parent / "Reports"
 
 logging.getLogger("pdfminer").disabled = True
 logging.getLogger("pdfminer").addHandler(logging.NullHandler())
@@ -21,7 +24,7 @@ logging.getLogger("pdfminer").propagate = False
 class App:
     def __init__(self, win):
         self.win=win
-        win.title("ArchiveDesk")
+        win.title("ArchiveDesk 1.1.0")
         win.minsize(790, 520)
         style = ttk.Style(win)
         style.configure("TButton", padding=(12, 5))
@@ -48,11 +51,16 @@ class App:
         for label,action in (("Read lists","keys"),("Dry run","dry"),("Extract","start"),("Retry failed","retry")):
             ttk.Button(bar,text=label,command=lambda a=action:self.start(a)).pack(side="left")
         ttk.Button(bar,text="Stop",command=lambda:self.stop.set()).pack(side="left")
-        self.status=tk.StringVar(value="Choose your folders, then run a dry run.")
-        ttk.Label(win,textvariable=self.status).grid(row=6,columnspan=3)
+        review=ttk.Frame(win)
+        review.grid(row=6,columnspan=3,pady=(10,2))
+        ttk.Button(review,text="Check ZIP   只检查",command=lambda:self.start("audit")).pack(side="left",padx=4)
+        ttk.Button(review,text="Fill gaps   只补缺失",command=lambda:self.start("fill")).pack(side="left",padx=4)
+        ttk.Button(review,text="Reports   查看报告",command=self.reports).pack(side="left",padx=4)
+        self.status=tk.StringVar(value="ZIP 查漏请点击「只检查」。补缺会保留同名文件，冲突项见报告。")
+        ttk.Label(win,textvariable=self.status).grid(row=7,columnspan=3,pady=6)
         self.log=ScrolledText(win,width=90,height=22,state="disabled", background="#122336", foreground="#e0eef3", font=("Consolas", 10), padx=12, pady=10, relief="flat")
-        self.log.grid(row=7,columnspan=3,sticky="nsew")
-        win.rowconfigure(7,weight=1)
+        self.log.grid(row=8,columnspan=3,sticky="nsew")
+        win.rowconfigure(8,weight=1)
         self.events=queue.Queue()
         self.stop=threading.Event()
         self.running=False
@@ -61,6 +69,12 @@ class App:
         self.close_requested=False
         win.protocol("WM_DELETE_WINDOW",self.close)
         win.after(100,self.refresh)
+
+    def reports(self):
+        if REPORTS.is_dir():
+            os.startfile(str(REPORTS))
+        else:
+            messagebox.showinfo("Reports","Run Check ZIP first. 请先执行 ZIP 检查。")
 
     def close(self):
         if self.running:
@@ -100,7 +114,7 @@ class App:
         if self.running:
             return
         cfg=tuple(v.get().strip() for v in self.paths)
-        if not cfg[0] or not Path(cfg[0]).is_dir():
+        if (cfg[0] and not Path(cfg[0]).is_dir()) or (not cfg[0] and action not in ("audit","fill")):
             return messagebox.showinfo("Folders","Choose a valid folder containing your password lists.")
         if action!="keys" and (not cfg[1] or not Path(cfg[1]).is_dir() or not Path(cfg[3]).is_file()):
             return messagebox.showinfo("Folders","Check the archive folder and the path to 7z.exe.")
@@ -108,6 +122,11 @@ class App:
             return messagebox.showinfo("Dry run","Run a dry run for these folders first.")
         if action=="retry" and not self.failed:
             return messagebox.showinfo("Retry","There are no failed items to retry.")
+        if action=="fill" and not messagebox.askokcancel("Fill gaps",
+                "按 ZIP 内容补齐缺少的文件，包括内层 ZIP。已有文件不会被覆盖。\n\n"
+                "Add missing files only. Existing files are kept.\n\n"
+                "Output: "+(cfg[2] or cfg[1])):
+            return
         try:
             timeout=int(self.minutes.get())*60
             if timeout<=0:
@@ -125,11 +144,16 @@ class App:
         def log(v):
             emit("log",v)
         try:
-            keys,ids=catalog(Path(cfg[0]),log,self.stop)
+            keys,ids=catalog(Path(cfg[0]),log,self.stop) if cfg[0] else ({},{})
             if action=="keys":
                 return
             root=Path(cfg[1]).resolve()
             output=Path(cfg[2] or cfg[1]).resolve()
+            if action in ("audit","fill"):
+                log("ZIP | "+("Fill gaps" if action=="fill" else "Check only")+" | "+str(root))
+                audit(root,output,Path(cfg[3]),keys,ids,self.stop,timeout,
+                      action=="fill",REPORTS,log,lambda msg:emit("status",msg))
+                return
             if output!=root and output.is_relative_to(root):
                 raise Problem("Choose a separate output folder outside the archive tree")
             tasks=jobs(root)
@@ -179,6 +203,7 @@ class App:
             log(f"Batch complete. Completed or verified: {good}. Failed or stopped {bad}")
         except Exception as e:
             log(str(e) if isinstance(e,Problem) else "Task failed: "+type(e).__name__)
+            emit("status","Stopped or failed. See activity below.")
         finally:
             if action in ("keys","dry"):
                 emit("status","See activity below.")
@@ -189,5 +214,3 @@ if __name__=="__main__":
     win=tk.Tk()
     App(win)
     win.mainloop()
-
-

@@ -5,6 +5,8 @@
 !/Run.bat
 !/Organize.bat
 !/batch_core.py
+!/zip_audit.py
+!/使用说明.txt
 !/batch_gui.py
 !/extract_passwords.py
 !/organize_records.py

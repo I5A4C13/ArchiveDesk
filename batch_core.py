@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -92,8 +93,8 @@ def catalog(root, log, stop):
                         if name.lower()=="passwords.txt":
                             if line:
                                 records.append((None,line))
-                        elif re.fullmatch(r"[0-9]{4}",line.strip()):
-                            ident=line.strip()
+                        elif m:=re.match(r"^(?:file name\s*[:：]\s*(\d{4})(?!\d)|([0-9]{4})$)",line.strip(),re.I):
+                            ident=m[1] or m[2]
                         else:
                             v=password(line)
                             if v is not None:
@@ -228,7 +229,7 @@ def safe(name):
     bits=re.split(r"[\\/]",name)
     if any(not b or b in (".","..") or b.endswith((" ",".")) or
            PureWindowsPath(b).is_reserved() or re.search(r'[<>:"|?*\x00-\x1f]',b)
-           or b.casefold()==MARK for b in bits):
+           or b.casefold() in (MARK,STATE) or b.casefold().startswith(TMP) for b in bits):
         raise Problem("Unsafe or unsupported member path")
     return Path(*bits)
 
@@ -253,6 +254,33 @@ def members(listing):
 def snapshot(folder,stop):
     return {str(p.relative_to(folder)):digest(p,stop) for p in folder.rglob("*")
             if p.is_file() and p!=folder/MARK}
+
+
+def inspect_archive(p,exe,keys,ids,stop,timeout):
+    code=re.match(r"([0-9]{4})(?![0-9])",p.name)
+    candidates=dict.fromkeys([*ids.get(code[1] if code else "",{}),*keys])
+    import secrets
+    verdict="Password rejected"
+    for key in candidates or [secrets.token_hex(32)]:
+        rc,stdout,stderr=command(exe,"t",["--",str(p)],key,stop,timeout)
+        if not rc:
+            break
+        msg=(stdout+stderr).lower()
+        if "unexpected end" in msg or "missing volume" in msg:
+            raise Problem("Truncated archive or missing volume")
+        if "wrong password" in msg or "password is incorrect" in msg:
+            if "data error" in msg or "crc failed" in msg:
+                verdict="Password rejected (encrypted data may also be damaged)"
+            continue
+        if "unsupported method" in msg:
+            raise Problem("Unsupported compression method")
+        raise Problem("Damaged or unrecognized archive" if any(x in msg for x in ("error","cannot open")) else "7-Zip test failed")
+    else:
+        raise Problem(verdict if candidates else "No passwords available")
+    rc,listing,_=command(exe,"l",["-slt","-ba","--",str(p)],key,stop,timeout)
+    if rc:
+        raise Problem("Cannot list archive")
+    return key,members(listing.replace("\r\n","\n"))
 
 
 def process(job,root,output,exe,keys,ids,stop,timeout):
@@ -280,7 +308,7 @@ def process(job,root,output,exe,keys,ids,stop,timeout):
             info=json.loads(marker.read_text(encoding="utf-8"))
             if (not dest.is_symlink() and not dest.is_junction()
                     and info["archive"]==signature and info["files"]
-                    and snapshot(dest,stop)==info["files"]
+                    and all((dest/safe(n)).is_file() and digest(dest/safe(n),stop)==h for n,h in info["files"].items())
                     and all((dest/safe(d)).is_dir() for d in info["dirs"])):
                 if marker == dest/MARK:
                     move_record(dest)
@@ -289,31 +317,11 @@ def process(job,root,output,exe,keys,ids,stop,timeout):
             pass
         index+=1
         dest=parent/f"{base} (extracted {index})"
-    code=re.match(r"([0-9]{4})(?![0-9])",p.name)
-    candidates=dict.fromkeys([*ids.get(code[1] if code else "",{}),*keys])
-    # Nonempty sentinel permits testing clear archives without ever invoking a prompt.
-    import secrets
-    verdict="Password rejected"
-    for key in candidates or [secrets.token_hex(32)]:
-        rc,stdout,stderr=command(exe,"t",["--",str(p)],key,stop,timeout)
-        if not rc:
-            break
-        msg=(stdout+stderr).lower()
-        if "unexpected end" in msg or "missing volume" in msg:
-            raise Problem("Truncated archive or missing volume")
-        if "wrong password" in msg or "password is incorrect" in msg:
-            if "data error" in msg or "crc failed" in msg:
-                verdict="Password rejected (encrypted data may also be damaged)"
-            continue
-        if "unsupported method" in msg:
-            raise Problem("Unsupported compression method")
-        raise Problem("Damaged or unrecognized archive" if any(x in msg for x in ("error","cannot open")) else "7-Zip test failed")
-    else:
-        raise Problem(verdict if candidates else "No passwords available")
-    rc,listing,_=command(exe,"l",["-slt","-ba","--",str(p)],key,stop,timeout)
-    if rc:
-        raise Problem("Cannot list archive")
-    items=members(listing.replace("\r\n","\n"))
+    key,items=inspect_archive(p,exe,keys,ids,stop,timeout)
+    needed=sum(item[2] for item in items.values() if not item[1])
+    free=shutil.disk_usage(parent).free
+    if needed>free:
+        raise Problem(f"Insufficient space on {parent.anchor} ({needed} bytes needed, {free} free)")
     roots={x.parts[0] for x in items}
     flatten=len(roots)==1 and all(len(x.parts)>1 or item[1] for x,item in items.items())
     with tempfile.TemporaryDirectory(prefix=TMP,dir=parent) as temp:
